@@ -146,31 +146,6 @@ function Specialties() {
   )
 }
 
-function OtherItems() {
-  return (
-    <>
-      <Section title="Other Items">
-        <p className="text-center font-semibold text-lg leading-loose">
-          Coffee - Desserts - Specialty Drinks - And Much More
-        </p>
-      </Section>
-      <Section dark>
-        <div className="grid gap-6 py-10 sm:grid-cols-2 lg:grid-cols-4">
-          {Object.values(otherItems).map((picture) => (
-            <Picture
-              key={picture.img.src}
-              picture={picture}
-              alt=""
-              sizes="(min-width: 1024px) 22vw, (min-width: 640px) 40vw, 80vw"
-              className="h-full border-2 border-paper object-cover"
-            />
-          ))}
-        </div>
-      </Section>
-    </>
-  )
-}
-
 export default function Home() {
   return (
     <>
@@ -178,7 +153,6 @@ export default function Home() {
       <SomethingUnique />
       <Specialties />
       <WeeklySpecials />
-      <OtherItems />
     </>
   )
 }

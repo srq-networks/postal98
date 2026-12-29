@@ -1,0 +1,63 @@
+# Builds the site and uploads it to the cPanel Node.js app over FTPS, then restarts it.
+# Runs on every push to main, or by hand from the Actions tab.
+# Needs a cPanel FTP account (FTP_USER below) whose directory is the app folder, `postal98`, and its
+# password in the FTP_PASSWORD secret (Settings > Secrets and variables > Actions).
+# First deploy, or after changing server/package.json: run "NPM Install" in cPanel's Setup Node.js
+# App once the files are up.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deploy at a time; a newer push waits for the running one instead of cancelling it mid-upload.
+concurrency: deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The server's own name: its FTP certificate doesn't cover postal98cafe.com.
+      FTP_HOST: vps38658.servconfig.com
+      FTP_USER: deploy@postal98cafe.com
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.5
+
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: sudo apt-get update -q && sudo apt-get install -qy lftp
+
+      # Paths on the server are relative to the FTP account's directory. Passenger restarts the app
+      # when tmp/restart.txt changes. TLS 1.3 is off because lftp can cut uploads short with it and
+      # still report success.
+      - name: Upload and restart
+        env:
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          : "${LFTP_PASSWORD:?set the FTP_PASSWORD secret}"
+          date > restart.txt
+          lftp -c "
+            set cmd:fail-exit yes
+            set ftp:ssl-force yes
+            set ssl:priority NORMAL:-VERS-TLS1.3
+            set net:timeout 30
+            set net:max-retries 3
+            open --env-password -u $FTP_USER $FTP_HOST
+            mirror --reverse --delete --overwrite --transfer-all --no-perms build/client public
+            put server/app.js server/package.json
+            mkdir -p -f tmp
+            put -O tmp restart.txt
+          "
